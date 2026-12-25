@@ -6,6 +6,8 @@ This is for long-term investors who already have a list of stocks or themes they
 
 Use the results to decide what deserves a closer look. You still make the investment decision based on the business, its price, and how much exposure you already have. The lab reads market data and saves research files.
 
+For the business and valuation review, see [Setting up Zerodha Kite CLI and Codex for investment research](https://priyanshu.one/blog/zerodha-kite-cli-codex-investing/). It explains how the research skill and the lab fit together.
+
 ## Start here
 
 If you already set up Python for this project, open a terminal in the project folder and run:
@@ -52,7 +54,7 @@ python -m unittest -v
 python lab.py all --demo --symbols NSE:LAURUSLABS NSE:INFY
 ```
 
-Open your coding agent from this directory (e.g. launch `codex` or `claude`). Ask it to install the official Kite skill using the setup instructions from https://raw.githubusercontent.com/zerodha/kite-cli/main/skills/prompt.md. Review those instructions before approving installation. Codex skill path: ~/.agents/skills/kite/SKILL.md; Claude Code: ~/.claude/skills/kite/SKILL.md. The project AGENTS.md sets stricter read-only rules; for Claude Code use the same contents in CLAUDE.md (included).
+The repo includes a [Kite skill](.claude/skills/kite/SKILL.md) for reading holdings, quotes, and historical prices through Kite CLI. Open Claude Code or Codex from the project folder. Claude Code can use the bundled skill directly. In Codex, ask it to use `.claude/skills/kite/SKILL.md` for Kite data.
 
 Kite itself is not a conversational AI. Your coding agent is the prompt interface; it invokes Kite and Python tools on the machine. Run it from the correct working directory with access to the existing session; do not grant unrestricted shell permissions. The strategy works without an AI after setup.
 
