@@ -110,104 +110,98 @@ def plot_entry(d, result, file, title):
 
 
 
+def volume_label(result):
+    if result["volume_confirmation"] is True:
+        return "Volume confirmed"
+    if result["volume_confirmation"] is None:
+        return "Volume unavailable"
+    return f"Volume {result['volume_ratio']:.2f}× average (needs 1.2×)"
+
+
+def timing_label(result):
+    low = result["entry_zone_low"]
+    if low is not None:
+        return f"Watch zone {low:,.2f}–{result['entry_zone_high']:,.2f} | {volume_label(result)}"
+    if result["extended"]:
+        return "Extended above its recent trend"
+    if result["technical_reversal_candidate"]:
+        return result["reversal_trend_context"]
+    if result["qualifying_pullback"]:
+        missing = []
+        if not result["breakout"]:
+            missing.append(f"a close above {result['prior_5day_high']:,.2f}")
+        if not result["rsi_confirmation"]:
+            missing.append("stronger momentum")
+        return "Waiting for " + " and ".join(missing)
+    if result["trend_intact"] or result["above_50"] or result["above_200"]:
+        return "No qualifying reversal"
+    return "Below both moving averages"
+
+
+def trend_label(result):
+    if result["trend_intact"]:
+        return "Above both averages" if result["above_50"] else "Below or at the 50-day, above a rising 200-day"
+    return "Long-term uptrend unconfirmed"
+
+
 def print_entry_context(symbol, result):
-    price = (f"Close {result['close']:,.2f} | 50-day {result['sma50']:,.2f} | "
-             f"200-day {result['sma200']:,.2f}")
-    price += " (rising)" if result["sma200_rising"] else " (flat or falling)"
-    relative = result["relative_strength_40d_pct"]
-    benchmark = "40-session vs benchmark unavailable" if relative is None else f"{relative:+.2f}% vs benchmark over 40 sessions"
-    ratio = result["volume_ratio"]
-    volume = "Volume unavailable" if ratio is None else f"Volume {ratio:.2f}× recent average"
-    print(f"  {symbol}  |  {price}")
-    momentum = "passes momentum check" if result["rsi_confirmation"] else "momentum check pending"
-    print(f"    Measured drop {result['pullback_pct']:.1f}% | RSI {result['rsi14']:.1f} ({momentum})")
-    print(f"    {volume} | {benchmark}")
-    breakout = "Cleared" if result["breakout"] else "Yet to close above"
-    print(f"    {breakout} the five-session breakout level of {result['prior_5day_high']:,.2f} | "
-          f"{result['reversal_signal']}")
+    print(f"  {symbol} | {timing_label(result)}")
+    print(f"    {trend_label(result)} | Close {result['close']:,.2f} | "
+          f"50-day {result['sma50']:,.2f} | 200-day {result['sma200']:,.2f}")
 
 
 def print_entry_summary(entries):
-    zones, early_reversals, pending_pullbacks = [], [], []
-    extended, intact, unconfirmed = [], [], []
-    above_both = 0
-    below_50_in_uptrend = []
-    volume_note = {
-        True: "Volume met the 1.2× threshold",
-        False: "Volume below the 1.2× threshold",
-        None: "Volume unavailable",
-    }
+    above_both = sum(result["trend_intact"] and result["above_50"] for result in entries.values())
+    below_50 = sum(result["trend_intact"] and not result["above_50"] for result in entries.values())
+    unconfirmed_count = len(entries) - above_both - below_50
+    print("\nOverall trend")
+    print(f"  Uptrend: {above_both} above both averages, {below_50} at or below the 50-day"
+          f" | Long-term uptrend unconfirmed: {unconfirmed_count}")
+
+    if len(entries) == 1:
+        symbol, result = next(iter(entries.items()))
+        print_entry_context(symbol, result)
+        return
+
+    zones, rebounds, pullbacks, weak, extended, intact, unconfirmed = [], [], [], [], [], [], []
     for symbol, result in entries.items():
-        long_trend = result["trend_intact"]
-        under_50 = long_trend and not result["above_50"]
-        if under_50:
-            below_50_in_uptrend.append((symbol, result))
-        elif long_trend:
-            above_both += 1
-        low, high = result["entry_zone_low"], result["entry_zone_high"]
-        if low is not None:
-            volume = volume_note[result["volume_confirmation"]]
-            if result["volume_ratio"] is not None:
-                volume += f" ({result['volume_ratio']:.2f}× average)"
-            zones.append(f"{symbol}  {low:,.2f}–{high:,.2f}  |  {volume}  |  {result['date']}")
+        under_50 = result["trend_intact"] and not result["above_50"]
+        if result["entry_zone_low"] is not None:
+            zones.append(f"{symbol} | {timing_label(result)}")
         elif result["extended"]:
             extended.append(symbol)
         elif result["technical_reversal_candidate"]:
-            early_reversals.append(f"{symbol}  |  {result['reversal_trend_context']}")
+            rebounds.append(f"{symbol} | {timing_label(result)}")
         elif result["qualifying_pullback"]:
-            pending = []
-            if not result["breakout"]:
-                pending.append(f"a close above {result['prior_5day_high']:,.2f}")
-            if not result["rsi_confirmation"]:
-                pending.append("stronger RSI momentum")
-            trend_note = "" if result["trend_intact"] else "  |  Long-term trend unconfirmed"
-            pending_pullbacks.append(f"{symbol}  |  Waiting for {' and '.join(pending)}{trend_note}")
-        elif long_trend:
-            if not under_50:
-                intact.append(symbol)
+            trend = f" | {trend_label(result)}" if under_50 or not result["trend_intact"] else ""
+            pullbacks.append(f"{symbol} | {timing_label(result)}{trend}")
+        elif under_50:
+            weak.append(f"{symbol} | Close {result['close']:,.2f}, 50-day {result['sma50']:,.2f}")
+        elif result["trend_intact"]:
+            intact.append(symbol)
         else:
             unconfirmed.append(symbol)
 
-    long_unconfirmed = len(entries) - above_both - len(below_50_in_uptrend)
-    print("\nOverall trend")
-    print(f"  {above_both} above both averages in a long-term uptrend")
-    print(f"  {len(below_50_in_uptrend)} at or below the 50-day with the long-term uptrend intact")
-    print(f"  {long_unconfirmed} with the long-term uptrend unconfirmed")
-
     print("\nPotential entry zones")
-    if zones:
-        print("  Watch how price behaves near the lower edge if it comes back into the band.")
-        print("  Volume is compared with the average over the previous 20 sessions.")
-        print("  " + "\n  ".join(zones))
-    else:
-        print("  No instruments met the zone rules on their latest completed session.")
+    print("  " + "\n  ".join(zones) if zones else "  None on the latest completed session.")
+    for heading, rows in (
+        ("Early reversals", rebounds),
+        ("Pullbacks still waiting for confirmation", pullbacks),
+        ("Weak below the 50-day, long-term uptrend intact, no qualifying reversal", weak),
+    ):
+        if rows:
+            print(f"\n{heading}")
+            print("  " + "\n  ".join(rows))
 
-    if early_reversals:
-        print("\nRebounds to watch while the trend improves")
-        print("  " + "\n  ".join(early_reversals))
-    if pending_pullbacks:
-        print("\nPullbacks waiting for a rebound")
-        print("  " + "\n  ".join(pending_pullbacks))
-    if below_50_in_uptrend:
-        print("\nMedium-term weakness within an intact long-term uptrend")
-        for symbol, result in below_50_in_uptrend:
-            print_entry_context(symbol, result)
-    elif len(entries) == 1:
-        print("\nTechnical context")
-        symbol, result = next(iter(entries.items()))
-        print_entry_context(symbol, result)
-
-    groups = (
-        ("Extended moves", "Price is over 8% above its 20-day EMA or RSI is over 75.", extended),
-        ("Uptrend intact without a qualifying pullback", "", intact),
-        ("Long-term trend unconfirmed", "Price is at or below the 200-day average, or the average is flat or falling.", unconfirmed),
-    )
-    for heading, meaning, symbols in groups:
+    for heading, symbols in (
+        ("Extended moves", extended),
+        ("Above both averages, no qualifying reversal", intact),
+        ("Long-term uptrend unconfirmed", unconfirmed),
+    ):
         if symbols:
             print(f"\n{heading}")
-            if meaning:
-                print(f"  {meaning}")
-            print(f"  {', '.join(symbols)}")
+            print("  " + ", ".join(symbols))
+
 
 def run_entry(frames, bench, sectors, symbols, args, run, mode, report):
     for sym in symbols:

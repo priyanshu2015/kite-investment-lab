@@ -30,7 +30,7 @@ To explore individual scan results, run `python lab.py entry --interactive` and 
 
 The terminal counts stocks above both moving averages in an intact uptrend, stocks at or below the 50-day within an intact uptrend, and stocks whose long-term uptrend is unconfirmed. Price at or below the 50-day is a sign of medium-term weakness in this summary. A stock can still be above a rising 200-day average.
 
-For those weaker stocks, the summary shows the close and both averages, the pullback size, RSI, volume versus its recent average, the breakout level, and the 40-session return relative to the benchmark when available. It gives the same detail for a single-instrument review. In `entry.csv`, filter for `trend_intact = True` and `above_50 = False` to find this group. A move below the 50-day alone does not trigger a reversal or an entry zone.
+The terminal shows each stock once, with its watch zone or the main thing still missing. A single-stock review adds the close and both moving averages. Use the saved CSV or JSON for the full indicator values and benchmark comparison. In `entry.csv`, filter for `trend_intact = True` and `above_50 = False` to find this group. A move below the 50-day alone does not trigger a reversal or an entry zone.
 
 ## Method
 

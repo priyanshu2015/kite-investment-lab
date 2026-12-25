@@ -163,9 +163,9 @@ class LabTests(unittest.TestCase):
         output = io.StringIO()
         with redirect_stdout(output):
             print_entry_summary({"NSE:EXAMPLE": result})
-        self.assertIn("Potential entry zones", output.getvalue())
+        self.assertIn("Watch zone", output.getvalue())
         self.assertIn("NSE:EXAMPLE", output.getvalue())
-        self.assertIn("Volume below the 1.2× threshold", output.getvalue())
+        self.assertIn("(needs 1.2×)", output.getvalue())
 
     def test_entry_summary_shows_medium_term_weakness_even_without_a_reversal(self):
         close = np.r_[np.linspace(100, 180, 249), 155]
@@ -178,10 +178,24 @@ class LabTests(unittest.TestCase):
         with redirect_stdout(output):
             print_entry_summary({"NSE:EXAMPLE": result})
         summary = output.getvalue()
-        self.assertIn("1 at or below the 50-day with the long-term uptrend intact", summary)
-        self.assertIn("Medium-term weakness within an intact long-term uptrend", summary)
-        self.assertIn("NSE:EXAMPLE  |  Close 155.00", summary)
+        self.assertIn("1 at or below the 50-day", summary)
+        self.assertIn("Below or at the 50-day, above a rising 200-day", summary)
+        self.assertIn("NSE:EXAMPLE | No qualifying reversal", summary)
+        self.assertIn("Close 155.00", summary)
+        self.assertNotIn("momentum check pending", summary)
         self.assertIn("No qualifying reversal", summary)
+
+    def test_entry_summary_lists_a_weak_pullback_once(self):
+        close = np.r_[np.linspace(100, 180, 249), 155]
+        result = assess(fixture(close))
+        pending = dict(result, qualifying_pullback=True, breakout=False, rsi_confirmation=False)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            print_entry_summary({"NSE:PENDING": pending, "NSE:WEAK": result})
+        summary = output.getvalue()
+        self.assertEqual(summary.count("NSE:PENDING"), 1)
+        self.assertIn("NSE:PENDING | Waiting for a close above", summary)
+        self.assertIn("NSE:WEAK | Close 155.00", summary)
 
     def test_custom_guide_keeps_space_inside_index_names(self):
         replies = ["5", "4", "universes/banks.json", "NSE:SBIN, NSE:HDFCBANK",
@@ -267,8 +281,8 @@ class LabTests(unittest.TestCase):
                 input="1\nINFY\n\n2\nNifty Bank\n\n6\n3\nq\n",
                 check=True, capture_output=True, text=True,
             )
-            self.assertIn("NSE:INFY | Candle", result.stdout)
-            self.assertIn("Moving averages", result.stdout)
+            self.assertIn("Candle 2026-12-24\n  NSE:INFY |", result.stdout)
+            self.assertIn(" | 50-day ", result.stdout)
             self.assertIn("Nifty Bank | Candle", result.stdout)
             self.assertIn("Dots trace the past 20 trading sessions", result.stdout)
             self.assertEqual(result.stdout.count("ROTATION MAP"), 2)

@@ -3,7 +3,7 @@ import os
 import sys
 from shutil import get_terminal_size
 
-from strategies.entry.strategy import print_entry_context, print_entry_summary
+from strategies.entry.strategy import print_entry_context, print_entry_summary, timing_label
 from strategies.rotation.terminal import terminal_rotation
 
 
@@ -14,25 +14,8 @@ def terminal_color(mode):
     )
 
 
-def instrument_label(result):
-    low = result["entry_zone_low"]
-    if low is not None:
-        return f"Entry zone {low:,.2f}–{result['entry_zone_high']:,.2f}"
-    if result["extended"]:
-        return "Extended move"
-    return result["reversal_signal"]
-
-
 def instrument_details(symbol, result):
-    print(f"\n{symbol} | Candle {result['date']}")
-    print(f"Overall assessment  {result['status']}")
-    print(f"Moving averages     {result['ma_regime']}")
-    if result["reversal_trend_context"]:
-        print(f"Trend context       {result['reversal_trend_context']}")
-    low = result["entry_zone_low"]
-    zone = "No zone on this session" if low is None else f"{low:,.2f}–{result['entry_zone_high']:,.2f}"
-    print(f"Entry zone          {zone}")
-    print()
+    print(f"\nCandle {result['date']}")
     print_entry_context(symbol, result)
 
 
@@ -103,7 +86,7 @@ def browse_report(report, directory, *, histories=None, long=40, short=10,
             if choice in ("", "q"):
                 return
             if choice == "1" and entries:
-                browse_rows(entries, instrument_label, instrument_details)
+                browse_rows(entries, timing_label, instrument_details)
             elif choice == "2" and groups:
                 browse_rows(groups, lambda result: result["stage"], show_rotation)
             elif choice == "3":

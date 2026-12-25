@@ -24,7 +24,7 @@ python lab.py reversal --interactive
 python lab.py all --demo --interactive
 ```
 
-The first line of the results shows the path to your run folder. Entry and reversal runs show the overall trend picture before the potential entry zones. The summary calls out stocks at or below the 50-day average even when their long-term trend is intact. For those stocks it also shows the pullback, momentum, volume, breakout level and performance versus the benchmark when available. Open a CSV in Excel or Sheets to browse the numbers, or open a PNG to see the chart. The JSON file contains the full results and any data warnings.
+The first line of the results shows the path to your run folder. Entry and reversal runs show the overall trend picture before the potential entry zones. The summary calls out stocks at or below the 50-day average even when their long-term trend is intact. The terminal shows the watch zone or the main check still missing. Use the saved reports to see indicator values and benchmark comparisons. Open a CSV in Excel or Sheets to browse the numbers, or open a PNG to see the chart. The JSON file contains the full results and any data warnings.
 
 ### Rotation dashboard
 
@@ -102,7 +102,7 @@ In the guide, choose **5. Set up a custom run**, then pick a strategy. Enter com
 
 Use rotation flags with any command that includes `rotation`, including `all`. In a combined run, `--trail` and `--focus` control the rotation part, while `--symbols` controls the entry or reversal scan.
 
-By default, rotation compares 19 [market, sector, and strategy indices](universes/market-overview.json), including Nifty Capital Markets, against Nifty 500. Use `--config universes/broad-market.json` for the [broad-market-only setup](universes/broad-market.json). Entry and reversal use [your custom watchlist](universe.json). A [saved setup](universes/banks.json) can mix sector indices, individual stocks and equal-weight baskets. Its `benchmark` field sets the default for that setup, and `--benchmark` overrides it for one run.
+By default, rotation compares 19 [market, sector, and strategy indices](universes/market-overview.json), against Nifty 500. Use `--config universes/broad-market.json` for the [broad-market-only setup](universes/broad-market.json). Entry and reversal use [your custom watchlist](universe.json). A [saved setup](universes/banks.json) can mix sector indices, individual stocks and equal-weight baskets. Its `benchmark` field sets the default for that setup, and `--benchmark` overrides it for one run.
 
 See the [rotation guide](strategies/rotation/README.md#choose-what-to-compare) for chart examples and a mixed setup, or the [entry](strategies/entry/README.md#choose-instruments-and-benchmark) and [reversal guides](strategies/reversal/README.md#choose-instruments-and-benchmark) for watchlist examples.
 
