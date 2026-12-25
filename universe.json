@@ -1,0 +1,15 @@
+{
+  "benchmark": "NSE:NIFTY 500",
+  "sectors": {
+    "CDMO / CRDMO": ["NSE:LAURUSLABS", "NSE:SAILIFE", "NSE:AARTIPHARM"],
+    "Auto components": ["NSE:SJS", "NSE:LUMAXTECH", "NSE:SANSERA", "NSE:MOTHERSON"],
+    "Defence electronics": ["NSE:CENTUM", "NSE:AXISCADES"],
+    "Aerospace precision": ["NSE:AZAD", "NSE:SANSERA"],
+    "Grid / power": ["NSE:SHILCTECH", "NSE:TRANSRAILL", "NSE:QPOWER"],
+    "AI connectivity": ["NSE:HFCL", "NSE:STLTECH"],
+    "PSU banks": ["NSE:MAHABANK", "NSE:UNIONBANK", "NSE:SBIN"],
+    "Shipbuilding": ["NSE:GRSE", "NSE:MAZDOCK"],
+    "Water": ["NSE:WABAG"],
+    "Battery chemicals": ["NSE:ACUTAAS"]
+  }
+}

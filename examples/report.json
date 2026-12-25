@@ -1,0 +1,194 @@
+{
+  "source": "DEMO synthetic",
+  "requested_as_of": "2026-12-24",
+  "benchmark": "NSE:NIFTY 500",
+  "data_errors": {},
+  "rotation": {
+    "CDMO / CRDMO": {
+      "date": "2026-12-24",
+      "rs_pct": 10.15002614089806,
+      "momentum_pct": -4.306678235899508,
+      "stage": "Weakening",
+      "previous_week_stage": "Leading",
+      "members": [
+        "NSE:LAURUSLABS",
+        "NSE:SAILIFE",
+        "NSE:AARTIPHARM"
+      ]
+    },
+    "Auto components": {
+      "date": "2026-12-24",
+      "rs_pct": 11.706934343169117,
+      "momentum_pct": 3.064388853558908,
+      "stage": "Leading",
+      "previous_week_stage": "Leading",
+      "members": [
+        "NSE:SJS",
+        "NSE:LUMAXTECH",
+        "NSE:SANSERA",
+        "NSE:MOTHERSON"
+      ]
+    },
+    "Defence electronics": {
+      "date": "2026-12-24",
+      "rs_pct": 14.831726947347178,
+      "momentum_pct": 2.4745913117030893,
+      "stage": "Leading",
+      "previous_week_stage": "Leading",
+      "members": [
+        "NSE:CENTUM",
+        "NSE:AXISCADES"
+      ]
+    },
+    "Aerospace precision": {
+      "date": "2026-12-24",
+      "rs_pct": 14.874710469014275,
+      "momentum_pct": -0.3770079830304196,
+      "stage": "Weakening",
+      "previous_week_stage": "Leading",
+      "members": [
+        "NSE:AZAD",
+        "NSE:SANSERA"
+      ]
+    },
+    "Grid / power": {
+      "date": "2026-12-24",
+      "rs_pct": 15.319806157123029,
+      "momentum_pct": -2.9013363509053813,
+      "stage": "Weakening",
+      "previous_week_stage": "Weakening",
+      "members": [
+        "NSE:SHILCTECH",
+        "NSE:TRANSRAILL",
+        "NSE:QPOWER"
+      ]
+    },
+    "AI connectivity": {
+      "date": "2026-12-24",
+      "rs_pct": 4.587769289831711,
+      "momentum_pct": -6.246390636945942,
+      "stage": "Weakening",
+      "previous_week_stage": "Leading",
+      "members": [
+        "NSE:HFCL",
+        "NSE:STLTECH"
+      ]
+    },
+    "PSU banks": {
+      "date": "2026-12-24",
+      "rs_pct": 6.989928858271233,
+      "momentum_pct": -2.792197590366241,
+      "stage": "Weakening",
+      "previous_week_stage": "Leading",
+      "members": [
+        "NSE:MAHABANK",
+        "NSE:UNIONBANK",
+        "NSE:SBIN"
+      ]
+    },
+    "Shipbuilding": {
+      "date": "2026-12-24",
+      "rs_pct": 8.463118054571673,
+      "momentum_pct": 1.0715203263548911,
+      "stage": "Leading",
+      "previous_week_stage": "Leading",
+      "members": [
+        "NSE:GRSE",
+        "NSE:MAZDOCK"
+      ]
+    },
+    "Water": {
+      "date": "2026-12-24",
+      "rs_pct": 19.755370016070863,
+      "momentum_pct": -2.601210022310918,
+      "stage": "Weakening",
+      "previous_week_stage": "Leading",
+      "members": [
+        "NSE:WABAG"
+      ]
+    },
+    "Battery chemicals": {
+      "date": "2026-12-24",
+      "rs_pct": 0.4104349269465457,
+      "momentum_pct": 1.7582947605621957,
+      "stage": "Leading",
+      "previous_week_stage": "Leading",
+      "members": [
+        "NSE:ACUTAAS"
+      ]
+    }
+  },
+  "entry": {
+    "NSE:LAURUSLABS": {
+      "date": "2026-12-24",
+      "close": 117.12654216359964,
+      "sma50": 116.01612443744477,
+      "sma200": 104.35232554753864,
+      "ema20": 120.53144200546423,
+      "rsi14": 40.19499602142344,
+      "trend_intact": true,
+      "ma_regime": "Above both averages",
+      "above_50": true,
+      "above_200": true,
+      "sma50_rising": true,
+      "sma200_rising": true,
+      "ma_alignment": "Bullish (50 > 200)",
+      "ma_spread_pct": 11.177325305119897,
+      "latest_observed_cross": null,
+      "reclaimed_50_today": false,
+      "reclaimed_200_today": false,
+      "reversal_signal": "Pullback; confirmation incomplete",
+      "technical_reversal_candidate": false,
+      "pullback_pct": 8.081906926645633,
+      "qualifying_pullback": true,
+      "prior_5day_high": 124.20761558303369,
+      "breakout": false,
+      "rsi_confirmation": false,
+      "volume_ratio": 0.9792867890785915,
+      "volume_confirmation": false,
+      "ema20_extension_pct": -2.824905920988008,
+      "extended": false,
+      "relative_strength_40d_pct": 16.721806470367184,
+      "hammer": false,
+      "bullish_engulfing": false,
+      "status": "Pullback; confirmation incomplete",
+      "recent_swing_low": 115.16400783706094
+    },
+    "NSE:INFY": {
+      "date": "2026-12-24",
+      "close": 147.47109875013714,
+      "sma50": 153.39211679843018,
+      "sma200": 135.34373145045214,
+      "ema20": 153.38065683255766,
+      "rsi14": 35.1296071196233,
+      "trend_intact": true,
+      "ma_regime": "Above 200 / below or at 50",
+      "above_50": false,
+      "above_200": true,
+      "sma50_rising": true,
+      "sma200_rising": true,
+      "ma_alignment": "Bullish (50 > 200)",
+      "ma_spread_pct": 13.335220740966017,
+      "latest_observed_cross": null,
+      "reclaimed_50_today": false,
+      "reclaimed_200_today": false,
+      "reversal_signal": "Pullback; confirmation incomplete",
+      "technical_reversal_candidate": false,
+      "pullback_pct": 7.682246638385227,
+      "qualifying_pullback": true,
+      "prior_5day_high": 159.7906283948034,
+      "breakout": false,
+      "rsi_confirmation": false,
+      "volume_ratio": 1.475134497484025,
+      "volume_confirmation": true,
+      "ema20_extension_pct": -3.852870501703387,
+      "extended": false,
+      "relative_strength_40d_pct": 6.38810152167113,
+      "hammer": false,
+      "bullish_engulfing": false,
+      "status": "Pullback; confirmation incomplete",
+      "recent_swing_low": 145.99638776263578
+    }
+  },
+  "rotation_errors": {}
+}
