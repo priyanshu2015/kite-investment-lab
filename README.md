@@ -6,7 +6,7 @@ This is for long-term investors who already have a list of stocks or themes they
 
 Use the results to decide what deserves a closer look. You still make the investment decision based on the business, its price, and how much exposure you already have. The lab reads market data and saves research files.
 
-For the business and valuation review, see [Setting up Zerodha Kite CLI and Codex for investment research](https://priyanshu.one/blog/zerodha-kite-cli-codex-investing/). It explains how the research skill and the lab fit together.
+For the business and valuation review, see [Setting up Zerodha Kite CLI and Codex for investment research](https://priyanshu.one/blog/zerodha-kite-cli-codex-investing/). It explains how the research skill and the lab fit together. For the sources used to research businesses and valuations, see [Data sources I tell AI to prioritise for stock research](https://priyanshu.one/blog/ai-stock-research-data-sources/).
 
 ## Start here
 
