@@ -54,7 +54,7 @@ python -m unittest -v
 python lab.py all --demo --symbols NSE:LAURUSLABS NSE:INFY
 ```
 
-The repo includes a [Kite skill](.claude/skills/kite/SKILL.md) for reading holdings, quotes, and historical prices through Kite CLI. Open Claude Code or Codex from the project folder. Claude Code can use the bundled skill directly. In Codex, ask it to use `.claude/skills/kite/SKILL.md` for Kite data.
+The repo includes the official [Kite skill](.agents/skills/kite/SKILL.md) for reading holdings, quotes, and historical prices through Kite CLI. Open Codex or a compatible coding agent from the project folder and ask it to use the Kite skill.
 
 Kite itself is not a conversational AI. Your coding agent is the prompt interface; it invokes Kite and Python tools on the machine. Run it from the correct working directory with access to the existing session; do not grant unrestricted shell permissions. The strategy works without an AI after setup.
 
