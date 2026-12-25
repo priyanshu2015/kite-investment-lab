@@ -1,11 +1,13 @@
 """Assess long-term trend in the context of pullback and reversal evidence."""
 import re
+from textwrap import wrap
 
 import matplotlib.pyplot as plt
 import pandas as pd
 
 from strategies.indicators import indicators
 from strategies.reversal.strategy import detect_reversal
+from strategies.terminal import INK, PALETTE, paint
 
 
 def ma_regime(c, a):
@@ -86,6 +88,8 @@ def assess(d, benchmark=None, min_dip=5, max_dip=20):
             "qualifying_pullback":pullback,"prior_5day_high":reversal["prior_5day_high"],
             "breakout":reversal["breakout"],"rsi_confirmation":reversal["rsi_confirmation"],
             "volume_ratio":reversal["volume_ratio"],"volume_confirmation":volume_ok,
+            "down_day_volume_change_pct":reversal["down_day_volume_change_pct"],
+            "selling_pressure_easing":reversal["selling_pressure_easing"],
             "ema20_extension_pct":extension,"extended":stretched,"relative_strength_40d_pct":rs,
             "hammer":reversal["hammer"],"bullish_engulfing":reversal["bullish_engulfing"],
             "status":status,"recent_swing_low":reversal["recent_swing_low"],
@@ -127,12 +131,7 @@ def timing_label(result):
     if result["technical_reversal_candidate"]:
         return result["reversal_trend_context"]
     if result["qualifying_pullback"]:
-        missing = []
-        if not result["breakout"]:
-            missing.append(f"a close above {result['prior_5day_high']:,.2f}")
-        if not result["rsi_confirmation"]:
-            missing.append("stronger momentum")
-        return "Waiting for " + " and ".join(missing)
+        return pending_confirmation(result)
     if result["trend_intact"] or result["above_50"] or result["above_200"]:
         return "No qualifying reversal"
     return "Below both moving averages"
@@ -146,15 +145,42 @@ def trend_label(result):
 
 def print_entry_context(symbol, result):
     print(f"  {symbol} | {timing_label(result)}")
-    print(f"    {trend_label(result)} | Close {result['close']:,.2f} | "
-          f"50-day {result['sma50']:,.2f} | 200-day {result['sma200']:,.2f}")
+    print(f"    {trend_label(result)}")
+    print(f"    Close {result['close']:,.2f} | 50-day {result['sma50']:,.2f} | 200-day {result['sma200']:,.2f}")
+    rising_50 = "rising" if result["sma50_rising"] else "flat or falling"
+    rising_200 = "rising" if result["sma200_rising"] else "flat or falling"
+    print(f"    50-day {rising_50} | 200-day {rising_200}")
+    relative = result["relative_strength_40d_pct"]
+    if relative is not None:
+        print(f"    {relative:+.2f}% vs benchmark over 40 sessions")
 
 
-def print_entry_summary(entries):
+def print_section(heading, rows, tone, *, color, columns):
+    foreground, background = PALETTE[tone]
+    width = max(40, min(columns, 104))
+    label = f"{heading}  {len(rows)}"
+    print()
+    print(paint(label.ljust(width) if color else label, color, foreground, background, bold=True))
+    for row in rows:
+        symbol, separator, detail = row.partition(" | ")
+        prefix = f"  {symbol}"
+        if not separator:
+            print(prefix)
+            continue
+        chunks = wrap(detail, width=max(20, width - len(prefix) - 3),
+                      break_long_words=False, break_on_hyphens=False)
+        print(f"{prefix} | {chunks[0]}")
+        for chunk in chunks[1:]:
+            print(" " * (len(prefix) + 3) + chunk)
+
+
+def print_entry_summary(entries, *, color=False, columns=80):
+    print()
+    print(paint("ENTRY | MEDIUM- AND LONG-TERM VIEW", color, INK, bold=True))
     above_both = sum(result["trend_intact"] and result["above_50"] for result in entries.values())
     below_50 = sum(result["trend_intact"] and not result["above_50"] for result in entries.values())
     unconfirmed_count = len(entries) - above_both - below_50
-    print("\nOverall trend")
+    print(paint("Overall trend", color, INK, bold=True))
     print(f"  Uptrend: {above_both} above both averages, {below_50} at or below the 50-day"
           f" | Long-term uptrend unconfirmed: {unconfirmed_count}")
 
@@ -182,25 +208,85 @@ def print_entry_summary(entries):
         else:
             unconfirmed.append(symbol)
 
-    print("\nPotential entry zones")
-    print("  " + "\n  ".join(zones) if zones else "  None on the latest completed session.")
-    for heading, rows in (
-        ("Early reversals", rebounds),
-        ("Pullbacks still waiting for confirmation", pullbacks),
-        ("Weak below the 50-day, long-term uptrend intact, no qualifying reversal", weak),
+    if not zones:
+        print("\nPotential entry zones: none on the latest completed session.")
+
+    for heading, rows, tone in (
+        ("Potential entry zones", zones, "Leading"),
+        ("Early reversals", rebounds, "Improving"),
+        ("Pullbacks still waiting for confirmation", pullbacks, "Weakening"),
+        ("At or below the 50-day in a long-term uptrend", weak, "Weakening"),
+        ("Extended moves", extended, "Weakening"),
+        ("Above both averages, no qualifying reversal", intact, "Improving"),
+        ("Long-term uptrend unconfirmed", unconfirmed, "Lagging"),
     ):
         if rows:
-            print(f"\n{heading}")
-            print("  " + "\n  ".join(rows))
+            print_section(heading, rows, tone, color=color, columns=columns)
 
-    for heading, symbols in (
-        ("Extended moves", extended),
-        ("Above both averages, no qualifying reversal", intact),
-        ("Long-term uptrend unconfirmed", unconfirmed),
+
+def reversal_stage(result):
+    if result["reversal_trend_confirmed"]:
+        return "Structural recovery"
+    if result["technical_reversal_candidate"]:
+        return "Early recovery"
+    if result.get("selling_pressure_easing"):
+        return "Selling pressure easing"
+    return result["reversal_signal"]
+
+
+def pending_confirmation(result):
+    checks = []
+    if not result["breakout"]:
+        checks.append(f"a close above {result['prior_5day_high']:,.2f}")
+    if not result["rsi_confirmation"]:
+        checks.append("stronger momentum")
+    return "Waiting for " + " and ".join(checks)
+
+
+def reversal_detail(result):
+    if result["technical_reversal_candidate"]:
+        return f"{result['reversal_trend_context']} | {volume_label(result)}"
+    if result.get("selling_pressure_easing"):
+        change = result["down_day_volume_change_pct"]
+        return f"Down-day volume fell {abs(change):.0f}% over the last 5 sessions, momentum rose | {pending_confirmation(result)}"
+    if result["qualifying_pullback"]:
+        return pending_confirmation(result)
+    if result["breakout"]:
+        return f"Close above {result['prior_5day_high']:,.2f} | No qualifying pullback"
+    return trend_label(result)
+
+
+def print_reversal_summary(entries, *, color=False, columns=80):
+    print()
+    print(paint("REVERSAL | RECOVERY STAGES", color, INK, bold=True))
+    if len(entries) == 1:
+        symbol, result = next(iter(entries.items()))
+        print(f"  {symbol} | {reversal_stage(result)} | Close {result['close']:,.2f}")
+        print(f"    Trend      {trend_label(result)} | 50-day {result['sma50']:,.2f} | 200-day {result['sma200']:,.2f}")
+        breakout = "Cleared" if result["breakout"] else "Needs a close above"
+        print(f"    Breakout   {breakout} {result['prior_5day_high']:,.2f}")
+        momentum = "confirmed" if result["rsi_confirmation"] else "needs RSI above 50 and above three sessions ago"
+        print(f"    Momentum   RSI {result['rsi14']:.1f} | {momentum}")
+        print(f"    Volume     {volume_label(result).removeprefix('Volume ')}")
+        if result.get("selling_pressure_easing"):
+            change = abs(result["down_day_volume_change_pct"])
+            print(f"    Pressure   Down-day volume fell {change:.0f}% vs the prior 5 sessions, momentum rose")
+        return
+
+    rows = {}
+    for symbol, result in entries.items():
+        rows.setdefault(reversal_stage(result), []).append(f"{symbol} | {reversal_detail(result)}")
+
+    for label, tone in (
+        ("Structural recovery", "Leading"),
+        ("Early recovery", "Improving"),
+        ("Selling pressure easing", "Improving"),
+        ("Momentum breakout; no qualifying dip", "Improving"),
+        ("Pullback; confirmation incomplete", "Weakening"),
+        ("No qualifying reversal", "Lagging"),
     ):
-        if symbols:
-            print(f"\n{heading}")
-            print("  " + ", ".join(symbols))
+        if label in rows:
+            print_section(label, rows[label], tone, color=color, columns=columns)
 
 
 def run_entry(frames, bench, sectors, symbols, args, run, mode, report):

@@ -12,11 +12,13 @@ import pandas as pd
 matplotlib.use("Agg")
 
 from market_data import IST, Data, load_all, parse_candles
-from report_browser import browse_report, terminal_color
-from strategies.entry.strategy import assess, ma_regime, plot_entry, print_entry_summary, run_entry
+from strategies.entry.strategy import (
+    assess, ma_regime, plot_entry, print_entry_summary, print_reversal_summary, run_entry,
+)
 from strategies.indicators import indicators
 from strategies.rotation.strategy import rotation, run_rotation, stage
 from strategies.rotation.terminal import terminal_rotation
+from strategies.terminal import terminal_color
 
 ROOT = Path(__file__).resolve().parent
 WATCHLIST = ROOT / "universe.json"
@@ -29,86 +31,6 @@ STRATEGIES = {
     "entry": (run_entry, False, "entry"),
 }
 ALL_STRATEGIES = ("rotation", "reversal")
-
-
-GUIDE_CHOICES = {
-    "1": ("Compare market, sector, and strategy indices", ("rotation",)),
-    "2": ("Look for pullback reversals across the watchlist", ("reversal",)),
-    "3": ("Review the trend and setup for specific stocks", ("entry",)),
-    "4": ("Compare indices and scan the watchlist together", ("all",)),
-}
-
-
-def choose_workflow(*, allow_custom):
-    for number, (label, _) in GUIDE_CHOICES.items():
-        print(f"  {number}. {label}")
-    if allow_custom:
-        print("  5. Set up a custom run")
-    last_choice = "5" if allow_custom else "4"
-    choices = (*GUIDE_CHOICES, "5") if allow_custom else GUIDE_CHOICES
-    choice = input(f"Enter 1–{last_choice} (press Enter for 4). ").strip() or "4"
-    while choice not in choices:
-        choice = input(f"Please enter a number from 1 to {last_choice}. ").strip()
-    return choice
-
-
-def read_symbols(prompt):
-    return [symbol.strip().upper() for symbol in input(prompt).split(",") if symbol.strip()]
-
-
-def guided_arguments():
-    print("\nKite Investment Lab")
-    print("Use daily price and volume to decide what to research further.\n")
-    choice = choose_workflow(allow_custom=True)
-    custom = choice == "5"
-    if custom:
-        print("\nWhat would you like to run?")
-        choice = choose_workflow(allow_custom=False)
-    arguments = list(GUIDE_CHOICES[choice][1])
-    wants_rotation = choice in ("1", "4")
-
-    if custom:
-        config = input(
-            "Enter a saved setup file, such as universe.json for your themes or universes/banks.json. "
-            "Press Enter for the default setup. "
-        ).strip()
-        if config:
-            arguments.extend(["--config", config])
-    if choice == "3" or (custom and choice in ("2", "4")):
-        default = "the saved watchlist" if custom else "NSE:INFY"
-        symbols = read_symbols(
-            "Enter stock or index symbols separated by commas, such as NSE:INFY, NSE:NIFTY 50. "
-            f"Press Enter to use {default}. "
-        )
-        if symbols or not custom:
-            arguments.extend(["--symbols", *(symbols or ["NSE:INFY"])])
-    if custom and wants_rotation:
-        comparisons = read_symbols(
-            "Enter stocks or indices to compare, separated by commas. "
-            "Press Enter to use the groups from your setup. "
-        )
-        if comparisons:
-            arguments.extend(["--compare", *comparisons])
-    if choice == "3" or custom:
-        benchmark = input(
-            "Enter a benchmark, such as NSE:NIFTY 50. "
-            "Press Enter to use the benchmark in your setup. "
-        ).strip().upper()
-        if benchmark:
-            arguments.extend(["--benchmark", benchmark])
-
-    print("\n  1. Demo with made-up prices (no Kite login needed)")
-    print("  2. Historical market data from Kite (requires an active session)")
-    source = input("Choose your data source (press Enter for 1). ").strip() or "1"
-    while source not in ("1", "2"):
-        source = input("Please enter 1 for demo or 2 for Kite. ").strip()
-    if source == "1":
-        arguments.append("--demo")
-    if wants_rotation:
-        arguments.append("--terminal-chart")
-    print("\nThe first line of the results shows where your report files are saved.\n")
-    return arguments
-
 
 
 def load_universe(path, parser):
@@ -147,7 +69,7 @@ def main():
     focus_mode.add_argument("--members", action="store_true",
                             help="Use individual instrument trails with --focus (the default)")
     parser.add_argument("--color", choices=("auto", "always", "never"), default="auto",
-                        help="Control color in the terminal chart")
+                        help="Control color in terminal reports")
     parser.add_argument("--as-of",type=date.fromisoformat,default=datetime.now(IST).date()-timedelta(days=1),help="Last fully completed IST calendar date")
     parser.add_argument("--csv",type=Path,help="Analyze supplied daily OHLCV CSV (entry/reversal only, no Kite)")
     parser.add_argument("--label",default="EXTERNAL",help="Label for external CSV instrument")
@@ -158,24 +80,20 @@ def main():
     parser.add_argument("--short",type=int,default=10)
     parser.add_argument("--min-dip",type=float,default=5)
     parser.add_argument("--max-dip",type=float,default=20)
-    parser.add_argument("--interactive", action="store_true", help="Browse report results after the scan")
-    parser.add_argument("--guide", action="store_true", help="Open the step-by-step menu")
-    if sys.argv[1:] == ["--guide"] or (len(sys.argv) == 1 and sys.stdin.isatty()):
-        try:
-            args = parser.parse_args(guided_arguments())
-            args.interactive = sys.stdin.isatty() and sys.stdout.isatty()
-        except (EOFError, KeyboardInterrupt):
-            print("\nExited the guide.")
-            return
-    else:
-        args = parser.parse_args()
-        if args.guide:
-            parser.error("Use --guide on its own")
+    # Old commands still work, but reports always print without a menu.
+    parser.add_argument("--interactive", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--guide", action="help", help=argparse.SUPPRESS)
+    if len(sys.argv) == 1:
+        parser.print_help()
+        return
+    args = parser.parse_args()
     if "all" in args.strategies:
         if len(args.strategies) != 1:
             parser.error("Use all on its own")
         args.strategies = ALL_STRATEGIES
     scans = dict.fromkeys(STRATEGIES[name] for name in args.strategies)
+    reversal_view = "entry" not in args.strategies
+    print_summary = print_reversal_summary if reversal_view else print_entry_summary
     if args.compare and "rotation" not in args.strategies:
         parser.error("--compare requires the rotation strategy")
     if (args.terminal_chart or args.trail or args.focus) and "rotation" not in args.strategies:
@@ -207,10 +125,7 @@ def main():
         print(f"{report['source']} | Requested cutoff {args.as_of} | Candle {result['date']}")
         if report["latest_data_stale"]:
             print("Latest candle is more than seven days before the requested cutoff.")
-        if args.interactive:
-            browse_report(report, run, color=args.color)
-        else:
-            print_entry_summary(report["entry"])
+        print_summary(report["entry"], color=terminal_color(args.color), columns=get_terminal_size().columns)
         return
     uses_rotation = "rotation" in args.strategies
     uses_watchlist = any(not uses_rotation_members for _, uses_rotation_members, _ in scans)
@@ -260,12 +175,6 @@ def main():
     print(run)
     print(f"{mode} | Requested cutoff {args.as_of} | Benchmark {bench}")
     has_results = any(report[report_key] for _, _, report_key in scans)
-    if args.interactive:
-        browse_report(report, run, histories=rotation_history, long=args.long, short=args.short,
-                      color=args.color, trails=args.trail or bool(focus))
-        if not has_results:
-            raise SystemExit(1)
-        return
     if errors or report.get("rotation_errors"):
         print("\nIssues to check")
         for symbol, reason in errors.items():
@@ -275,9 +184,9 @@ def main():
     if report["entry"]:
         latest_dates = sorted({result["date"] for result in report["entry"].values()})
         print(f"Instruments assessed {len(report['entry'])}")
-        print("Entry candle dates " + (latest_dates[0] if len(latest_dates) == 1
+        print("Candle dates " + (latest_dates[0] if len(latest_dates) == 1
                                        else f"{latest_dates[0]} to {latest_dates[-1]}"))
-        print_entry_summary(report["entry"])
+        print_summary(report["entry"], color=terminal_color(args.color), columns=get_terminal_size().columns)
     if report["rotation"]:
         candle_date = next(iter(report["rotation"].values()))["date"]
         print(f"\nRotation relative to {bench} | Candle {candle_date}")

@@ -6,25 +6,22 @@ This is for long-term investors who already have a list of stocks or themes they
 
 Use the results to decide what deserves a closer look. You still make the investment decision based on the business, its price, and how much exposure you already have. The lab reads market data and saves research files.
 
+For the business and valuation review, see [Setting up Zerodha Kite CLI and Codex for investment research](https://priyanshu.one/blog/zerodha-kite-cli-codex-investing/). It explains how the research skill and the lab fit together. For the sources used to research businesses and valuations, see [Data sources I tell AI to prioritise for stock research](https://priyanshu.one/blog/ai-stock-research-data-sources/).
+
 ## Start here
 
 If you already set up Python for this project, open a terminal in the project folder and run:
 
 ```sh
 source .venv/bin/activate
-python lab.py --guide
+python lab.py rotation --demo --terminal-chart
+python lab.py reversal --demo --symbols NSE:INFY
+python lab.py entry --demo --symbols NSE:INFY
 ```
 
-The guide asks what you want to look at and which data to use. Press Enter at both prompts for a market rotation chart and watchlist overview using made-up prices. You can try it without signing in to Kite. Choose historical market data when you want to use your Kite session. Choose **5. Set up a custom run** to pick your own symbols, sector groups, or benchmark. See the [quick reference](#customize-a-run) for the equivalent commands.
+Demo mode uses made-up prices and works without a Kite login. Remove `--demo` to use Kite historical data. Each command prints its report and shows where the files are saved.
 
-In an interactive terminal, the guide opens a report menu after the run. Pick an instrument or rotation group to see its details, review data issues, or find the saved files. To open the same menu from a direct command, add `--interactive`.
-
-```sh
-python lab.py reversal --interactive
-python lab.py all --demo --interactive
-```
-
-The first line of the results shows the path to your run folder. Entry and reversal runs show the overall trend picture before the potential entry zones. The summary calls out stocks at or below the 50-day average even when their long-term trend is intact. The terminal shows the watch zone or the main check still missing. Use the saved reports to see indicator values and benchmark comparisons. Open a CSV in Excel or Sheets to browse the numbers, or open a PNG to see the chart. The JSON file contains the full results and any data warnings.
+**Reversal** shows how far a rebound has progressed. Scan a watchlist for the recovery stages, or pass one symbol to see the trend, breakout, momentum and volume checks. **Entry** shows the medium- and long-term technical picture and highlights potential entry zones. Open the saved CSV or JSON for full values and any data warnings.
 
 ### Rotation dashboard
 
@@ -52,13 +49,13 @@ python -m unittest -v
 python lab.py all --demo --symbols NSE:LAURUSLABS NSE:INFY
 ```
 
-Open your coding agent from this directory (e.g. launch `codex` or `claude`). Ask it to install the official Kite skill using the setup instructions from https://raw.githubusercontent.com/zerodha/kite-cli/main/skills/prompt.md. Review those instructions before approving installation. Codex skill path: ~/.agents/skills/kite/SKILL.md; Claude Code: ~/.claude/skills/kite/SKILL.md. The project AGENTS.md sets stricter read-only rules; for Claude Code use the same contents in CLAUDE.md (included).
+The repo includes the official [Kite skill](.agents/skills/kite/SKILL.md) for reading holdings, quotes, and historical prices through Kite CLI. Open Codex or a compatible coding agent from the project folder and ask it to use the Kite skill.
 
 Kite itself is not a conversational AI. Your coding agent is the prompt interface; it invokes Kite and Python tools on the machine. Run it from the correct working directory with access to the existing session; do not grant unrestricted shell permissions. The strategy works without an AI after setup.
 
 ## Choose or combine strategies
 
-Use the guide for common tasks or run the commands below to choose your own combination, symbols, and date.
+Run the commands below to choose your own combination, symbols, and date.
 
 | Research question | Strategy | Where to look |
 |---|---|---|
@@ -87,15 +84,15 @@ For a **watchlist you’ve already researched**, look for rows in `entry.csv` wi
 
 ## Customize a run
 
-In the guide, choose **5. Set up a custom run**, then pick a strategy. Enter comma-separated symbols or a saved setup file. Press Enter to keep a default.
+Pass the strategy and options in the command. Use a saved setup file for a watchlist you run often.
 
 | Applies to | Flags | What they control |
 |---|---|---|
 | Any strategy | `--config`, `--benchmark` | Choose a saved setup or override its benchmark for one run. CSV input uses the instrument’s own data. |
 | Any strategy | `--demo`, `--as-of`, `--cache`, `--output` | Pick demo data, a cutoff date, cached Kite data, or where reports are saved. |
-| Any strategy | `--interactive` | Browse the completed report, instrument details, rotation trails, and data issues. |
+| Any strategy | `--color` | Use `--color never` for plain text or `--color always` to force color. |
 | Rotation | `--compare`, `--long`, `--short` | Choose individual instruments or change the relative-return lookbacks. |
-| Rotation | `--terminal-chart`, `--trail`, `--color` | Show the latest positions or 20-session trails. Use `--color never` for plain text. |
+| Rotation | `--terminal-chart`, `--trail` | Show the latest positions or 20-session trails. |
 | Rotation | `--focus`, `--basket` | Focus on a named group’s instruments. Add `--basket` to see the group’s combined trail. |
 | Entry and reversal | `--symbols`, `--min-dip`, `--max-dip` | Choose instruments or change the pullback bounds. |
 | Entry and reversal | `--csv`, `--label` | Analyze a supplied OHLCV file and choose its report label. |

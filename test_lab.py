@@ -11,8 +11,8 @@ from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
-from lab import parse_candles, rotation, stage, assess, ma_regime, indicators, guided_arguments
-from strategies.entry.strategy import print_entry_summary
+from lab import parse_candles, rotation, stage, assess, ma_regime, indicators
+from strategies.entry.strategy import print_entry_summary, print_reversal_summary, reversal_stage
 from strategies.reversal.strategy import detect_reversal
 from strategies.rotation.terminal import ANSI, terminal_rotation
 from market_data import Data
@@ -52,6 +52,7 @@ class LabTests(unittest.TestCase):
         v=np.full(len(c),100.); v[-1]=150
         r=assess(fixture(c,v))
         self.assertEqual(r["status"],"Pullback reversal candidate")
+        self.assertEqual(reversal_stage(r), "Structural recovery")
         self.assertTrue(r["volume_confirmation"])
         self.assertTrue(r["reversal_trend_confirmed"])
         self.assertEqual(r["reversal_trend_context"], "Above both averages with a rising 200-day")
@@ -67,6 +68,7 @@ class LabTests(unittest.TestCase):
         v=np.full(len(c),100.); v[-1]=150
         r=assess(fixture(c,v))
         self.assertFalse(r["above_200"])
+        self.assertEqual(reversal_stage(r), "Early recovery")
         self.assertFalse(r["reversal_trend_confirmed"])
         self.assertEqual(r["reversal_trend_context"], "Early reversal, long-term trend unconfirmed")
         self.assertIsNone(r["entry_zone_low"])
@@ -83,6 +85,20 @@ class LabTests(unittest.TestCase):
         self.assertFalse(result["reversal_trend_confirmed"])
         self.assertEqual(result["reversal_trend_context"],
                          "Long-term trend intact, 50-day still to reclaim")
+
+    def test_selling_pressure_stage_does_not_create_entry_zone(self):
+        close = np.r_[np.linspace(100, 180, 239), [179, 176, 173, 170, 167, 166, 167, 168, 169, 170, 171]]
+        result = assess(fixture(close))
+        self.assertTrue(result["qualifying_pullback"])
+        self.assertTrue(result["selling_pressure_easing"])
+        self.assertEqual(result["down_day_volume_change_pct"], -100)
+        self.assertIsNone(result["entry_zone_low"])
+        output = io.StringIO()
+        with redirect_stdout(output):
+            print_reversal_summary({"NSE:EXAMPLE": result}, color=True)
+        self.assertIn("Selling pressure easing", ANSI.sub("", output.getvalue()))
+        self.assertIn("Trend", output.getvalue())
+        self.assertIn("Down-day volume fell 100%", output.getvalue())
 
     def test_extended_reversal_has_no_entry_zone(self):
         close = np.r_[np.linspace(100, 180, 235), np.linspace(180, 164, 9),
@@ -197,18 +213,6 @@ class LabTests(unittest.TestCase):
         self.assertIn("NSE:PENDING | Waiting for a close above", summary)
         self.assertIn("NSE:WEAK | Close 155.00", summary)
 
-    def test_custom_guide_keeps_space_inside_index_names(self):
-        replies = ["5", "4", "universes/banks.json", "NSE:SBIN, NSE:HDFCBANK",
-                   "nse:nifty bank, nse:nifty it", "nse:nifty 50", "1"]
-        with patch("builtins.input", side_effect=replies), patch("builtins.print"):
-            arguments = guided_arguments()
-        self.assertEqual(arguments, [
-            "all", "--config", "universes/banks.json",
-            "--symbols", "NSE:SBIN", "NSE:HDFCBANK",
-            "--compare", "NSE:NIFTY BANK", "NSE:NIFTY IT",
-            "--benchmark", "NSE:NIFTY 50", "--demo", "--terminal-chart",
-        ])
-
     def test_terminal_rotation_displays_stage_change(self):
         history = pd.DataFrame({"rs": [3.0] * 19 + [0.86, -0.59],
                                 "mom": [7.0] * 19 + [9.86, 9.17]})
@@ -272,21 +276,22 @@ class LabTests(unittest.TestCase):
             self.assertTrue((run / "rotation.png").is_file())
 
 
-    def test_interactive_report_browses_an_instrument_and_rotation_group(self):
+    def test_direct_reports_without_menus(self):
         with tempfile.TemporaryDirectory() as output:
             lab = Path(__file__).with_name("lab.py")
-            result = subprocess.run(
-                [sys.executable, str(lab), "all", "--symbols", "NSE:INFY",
-                 "--demo", "--interactive", "--output", output],
-                input="1\nINFY\n\n2\nNifty Bank\n\n6\n3\nq\n",
-                check=True, capture_output=True, text=True,
-            )
-            self.assertIn("Candle 2026-12-24\n  NSE:INFY |", result.stdout)
-            self.assertIn(" | 50-day ", result.stdout)
-            self.assertIn("Nifty Bank | Candle", result.stdout)
-            self.assertIn("Dots trace the past 20 trading sessions", result.stdout)
-            self.assertEqual(result.stdout.count("ROTATION MAP"), 2)
-            self.assertIn("No data issues reported.", result.stdout)
+            for strategy, heading in (
+                ("entry", "ENTRY | MEDIUM- AND LONG-TERM VIEW"),
+                ("reversal", "REVERSAL | RECOVERY STAGES"),
+            ):
+                with self.subTest(strategy=strategy):
+                    result = subprocess.run(
+                        [sys.executable, str(lab), strategy, "--symbols", "NSE:INFY",
+                         "--demo", "--interactive", "--output", output],
+                        stdin=subprocess.DEVNULL, check=True, capture_output=True, text=True,
+                    )
+                    self.assertIn(heading, result.stdout)
+                    self.assertNotIn("Choose an option", result.stdout)
+                    self.assertIn("Momentum" if strategy == "reversal" else "40 sessions", result.stdout)
 
 
 if __name__=="__main__": unittest.main()

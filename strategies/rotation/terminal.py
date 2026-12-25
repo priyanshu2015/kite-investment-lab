@@ -5,29 +5,13 @@ from string import ascii_uppercase, digits
 from textwrap import shorten
 
 from strategies.rotation.strategy import stage
+from strategies.terminal import INK, PALETTE, paint
 
-PALETTE = {
-    "Leading": ((105, 227, 168), (18, 38, 36)),
-    "Improving": ((103, 210, 250), (18, 33, 48)),
-    "Weakening": ((253, 199, 110), (39, 32, 24)),
-    "Lagging": ((253, 145, 153), (40, 26, 34)),
-}
 ORDER = ("Leading", "Improving", "Weakening", "Lagging")
 MUTED = (140, 157, 181)
-INK = (222, 234, 248)
 AXIS = (108, 126, 151)
 MARKERS = digits[1:] + ascii_uppercase
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-
-
-def paint(text, enabled, foreground, background=None, *, bold=False):
-    if not enabled:
-        return text
-    parts = ["1"] if bold else []
-    parts.extend(["38", "2", *(str(component) for component in foreground)])
-    if background:
-        parts.extend(["48", "2", *(str(component) for component in background)])
-    return f"\x1b[{';'.join(parts)}m{text}\x1b[0m"
 
 
 def plot_lines(series, long, short, columns, color, trails):

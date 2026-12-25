@@ -21,7 +21,6 @@ python lab.py rotation --compare "NSE:NIFTY BANK" "NSE:NIFTY IT" NSE:INFY \
   --benchmark "NSE:NIFTY 50" --trail
 ```
 
-With the guide, choose **5 → 1**. Enter a saved file, or press Enter for the default market overview. Enter comma-separated symbols for a one-off comparison, or press Enter to use the groups from the setup. The benchmark prompt lets you override the saved value.
 
 The default overview includes four broad-market indices, nine sector and theme indices including Nifty Capital Markets, and six strategy indices. Nifty 500 appears as the benchmark in the dashboard header and serves as zero on both axes.
 
@@ -44,9 +43,8 @@ Run it with `python lab.py rotation --config universes/my-rotation.json --termin
 
 ## Read the chart and report
 
-Run `python lab.py rotation --interactive` and choose **2. Review a rotation group and its trail** to inspect its current quadrant, members, and 20-session trail.
 
-Rotation saves `rotation.csv` and `rotation.png` when at least one group succeeds. The guide opens a terminal dashboard automatically. From the command line, use `--terminal-chart`.
+Rotation saves `rotation.csv` and `rotation.png` when at least one group succeeds. Use `--terminal-chart` to view the dashboard or `--focus` to inspect one group.
 
 The map and table use the same four quadrant colors. Match a letter or number on the map with its row in the table. The two columns show relative return over the long and short lookbacks. The movement list shows what changed since the previous session. The table appears beside the chart in a wide terminal and below it in a narrow one.
 

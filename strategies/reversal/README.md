@@ -11,7 +11,6 @@ The CLI reports reversal evidence alongside the long-term assessment in `entry.c
 
 ## Choose instruments and benchmark
 
-Use the guide with `python lab.py --guide` and choose **5 → 2** to set your own symbols, benchmark, or watchlist file.
 
 ```sh
 # Compare selected banks with their sector index.
@@ -21,22 +20,22 @@ python lab.py reversal --symbols NSE:SBIN NSE:HDFCBANK --benchmark "NSE:NIFTY BA
 python lab.py reversal --config universes/banks.json
 ```
 
-- **Instruments.** `--symbols` accepts space-separated Kite symbols. Quote an index with spaces, such as `"NSE:NIFTY 50"`. In the guide, separate symbols with commas. Leave the selection blank in the custom guide to scan the setup’s watchlist.
+- **Instruments.** `--symbols` accepts space-separated Kite symbols. Quote an index with spaces, such as `"NSE:NIFTY 50"`.
 - **Watchlist.** Use `--config` for a file you’ll reuse. Copy [the banking setup](../../universes/banks.json) to get started. The scanner uses the individual members of its groups. The default watchlist is [universe.json](../../universe.json).
 - **Benchmark.** `--benchmark` overrides the setup’s benchmark for one run. It changes the reported 40-session relative strength when comparable candles are available. The reversal and entry-zone rules use the instrument’s own prices and volume.
 - **Date and data.** Use `--as-of YYYY-MM-DD` for an earlier cutoff or `--demo` to practice with made-up prices. For a single external instrument, use `--csv` and `--label`. The [CSV format](../../README.md#external-instruments-eg-sp-500) runs without Kite and reports only the instrument’s own technical setup.
 
 Use `--min-dip` and `--max-dip` to test different pullback bounds. The defaults are 5% and 20%.
 
-## Browse an interactive report
+## Read the recovery stage
 
-Run `python lab.py reversal --interactive` to see the overall trend and entry zones, then select **1. Review an instrument**. Pick a number or type part of a symbol, such as `MAHABANK`. The detail shows the verdict, close, moving averages, and any missing confirmation.
+Run `python lab.py reversal` to scan the watchlist. Pass one symbol, for example `python lab.py reversal --symbols NSE:INFY`, to see its trend, breakout, momentum and volume checks.
 
-## Read the overall trend
+- **Selling pressure easing** means a qualifying pullback has less volume on down-close days over the latest five sessions than over the previous five, and RSI is higher than three sessions ago.
+- **Early recovery** means price and momentum have confirmed the bounce after a qualifying pullback, while the trend checks are still incomplete.
+- **Structural recovery** means the same bounce has cleared both the 50-day and 200-day averages, with the 200-day rising. Volume confirmation is reported separately.
 
-The terminal counts stocks above both moving averages in an intact uptrend, stocks at or below the 50-day within an intact uptrend, and stocks whose long-term uptrend is unconfirmed. Price at or below the 50-day is a sign of medium-term weakness in this summary. A stock can still be above a rising 200-day average.
-
-The terminal shows each stock once, with its watch zone or the main thing still missing. A single-stock review adds the close and both moving averages. Use the saved CSV or JSON for the full indicator values and benchmark comparison. In `entry.csv`, filter for `trend_intact = True` and `above_50 = False` to find this group. A move below the 50-day alone does not trigger a reversal or an entry zone.
+Use Entry to see potential entry zones and the broader trend. The full indicator values are saved in `entry.csv` and `report.json`.
 
 ## Method
 

@@ -20,6 +20,17 @@ def detect_reversal(d, min_dip=5, max_dip=20, *, rsi=None):
     avg_volume=d.volume.iloc[-21:-1].mean()
     vol_ratio=float(d.volume.iloc[-1]/avg_volume) if avg_volume>0 else None
     volume_ok=None if vol_ratio is None else vol_ratio>=1.2
+    # Compare volume on down-close sessions in two equal windows.
+    recent_volume = d.volume.iloc[-10:]
+    down_volume = recent_volume.where(c.diff().iloc[-10:] < 0, 0)
+    previous_down_volume = down_volume.iloc[:5].sum()
+    down_day_volume_change = None
+    if recent_volume.gt(0).all() and previous_down_volume > 0:
+        down_day_volume_change = float((down_volume.iloc[5:].sum() / previous_down_volume - 1) * 100)
+    selling_pressure_easing = bool(
+        pullback and down_day_volume_change is not None and down_day_volume_change < 0
+        and rsi.iloc[-1] > rsi.iloc[-4]
+    )
     today, prev = d.iloc[-1], d.iloc[-2]
     body=abs(today.close-today.open)
     span=today.high-today.low
@@ -46,6 +57,8 @@ def detect_reversal(d, min_dip=5, max_dip=20, *, rsi=None):
         "rsi_confirmation": rsi_ok,
         "volume_ratio": vol_ratio,
         "volume_confirmation": volume_ok,
+        "down_day_volume_change_pct": down_day_volume_change,
+        "selling_pressure_easing": selling_pressure_easing,
         "hammer": hammer,
         "bullish_engulfing": engulfing,
         "recent_swing_low": float(d.low.iloc[-11:].min()),

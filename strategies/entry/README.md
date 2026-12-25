@@ -9,7 +9,6 @@ Use at least 220 complete daily candles. The runner writes `entry.csv` and a cha
 
 ## Choose instruments and benchmark
 
-Use the guide with `python lab.py --guide` and choose **5 → 3** to set your own symbols, benchmark, or watchlist file.
 
 ```sh
 # Compare selected banks with their sector index.
@@ -19,12 +18,12 @@ python lab.py entry --symbols NSE:SBIN NSE:HDFCBANK --benchmark "NSE:NIFTY BANK"
 python lab.py entry --config universes/banks.json
 ```
 
-- **Instruments.** `--symbols` accepts space-separated Kite symbols. Quote an index with spaces, such as `"NSE:NIFTY 50"`. In the guide, separate symbols with commas. Leave the selection blank in the custom guide to scan the setup’s watchlist.
+- **Instruments.** `--symbols` accepts space-separated Kite symbols. Quote an index with spaces, such as `"NSE:NIFTY 50"`.
 - **Watchlist.** Use `--config` for a file you’ll reuse. Copy [the banking setup](../../universes/banks.json) to get started. The scanner uses the individual members of its groups. The default watchlist is [universe.json](../../universe.json).
 - **Benchmark.** `--benchmark` overrides the setup’s benchmark for one run. It changes the reported 40-session relative strength when comparable candles are available. The reversal and entry-zone rules use the instrument’s own prices and volume.
 - **Date and data.** Use `--as-of YYYY-MM-DD` for an earlier cutoff or `--demo` to practice with made-up prices. For a single external instrument, use `--csv` and `--label`. The [CSV format](../../README.md#external-instruments-eg-sp-500) runs without Kite and reports only the instrument’s own technical setup.
 
-To explore individual scan results, run `python lab.py entry --interactive` and choose **1. Review an instrument**.
+Pass one symbol to see its close, both moving averages, their direction and its 40-session performance against the benchmark when available.
 
 ## Read the overall trend
 
