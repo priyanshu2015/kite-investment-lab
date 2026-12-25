@@ -6,7 +6,7 @@
     "Defence electronics": ["NSE:CENTUM", "NSE:AXISCADES"],
     "Aerospace precision": ["NSE:AZAD", "NSE:SANSERA"],
     "Grid / power": ["NSE:SHILCTECH", "NSE:TRANSRAILL", "NSE:QPOWER"],
-    "AI connectivity": ["NSE:HFCL", "NSE:STLTECH"],
+    "AI/DC Infra": ["NSE:HFCL", "NSE:STLTECH-BE", "NSE:AEROFLEX"],
     "PSU banks": ["NSE:MAHABANK", "NSE:UNIONBANK", "NSE:SBIN"],
     "Shipbuilding": ["NSE:GRSE", "NSE:MAZDOCK"],
     "Water": ["NSE:WABAG"],

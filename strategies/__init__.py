@@ -1,0 +1,1 @@
+"""Daily-candle research strategies."""

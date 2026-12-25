@@ -1,265 +1,153 @@
 """Read-only Kite research tool. Run with Python 3.10+."""
 import argparse
 import json
-import re
-import subprocess
-import time
+import sys
 from datetime import datetime, date, timedelta
 from pathlib import Path
-from zoneinfo import ZoneInfo
-import numpy as np
-import pandas as pd
+from shutil import get_terminal_size
+
 import matplotlib
+import pandas as pd
+
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
-IST = ZoneInfo("Asia/Kolkata")
+from market_data import IST, Data, load_all, parse_candles
+from report_browser import browse_report, terminal_color
+from strategies.entry.strategy import assess, ma_regime, plot_entry, print_entry_summary, run_entry
+from strategies.indicators import indicators
+from strategies.rotation.strategy import rotation, run_rotation, stage
+from strategies.rotation.terminal import terminal_rotation
+
 ROOT = Path(__file__).resolve().parent
+WATCHLIST = ROOT / "universe.json"
+MARKET_OVERVIEW = ROOT / "universes" / "market-overview.json"
 
-def kite(*args):
+# Each command declares its runner, symbol scope, and report key.
+STRATEGIES = {
+    "rotation": (run_rotation, True, "rotation"),
+    "reversal": (run_entry, False, "entry"),
+    "entry": (run_entry, False, "entry"),
+}
+ALL_STRATEGIES = ("rotation", "reversal")
+
+
+GUIDE_CHOICES = {
+    "1": ("Compare market, sector, and strategy indices", ("rotation",)),
+    "2": ("Look for pullback reversals across the watchlist", ("reversal",)),
+    "3": ("Review the trend and setup for specific stocks", ("entry",)),
+    "4": ("Compare indices and scan the watchlist together", ("all",)),
+}
+
+
+def choose_workflow(*, allow_custom):
+    for number, (label, _) in GUIDE_CHOICES.items():
+        print(f"  {number}. {label}")
+    if allow_custom:
+        print("  5. Set up a custom run")
+    last_choice = "5" if allow_custom else "4"
+    choices = (*GUIDE_CHOICES, "5") if allow_custom else GUIDE_CHOICES
+    choice = input(f"Enter 1–{last_choice} (press Enter for 4). ").strip() or "4"
+    while choice not in choices:
+        choice = input(f"Please enter a number from 1 to {last_choice}. ").strip()
+    return choice
+
+
+def read_symbols(prompt):
+    return [symbol.strip().upper() for symbol in input(prompt).split(",") if symbol.strip()]
+
+
+def guided_arguments():
+    print("\nKite Investment Lab")
+    print("Use daily price and volume to decide what to research further.\n")
+    choice = choose_workflow(allow_custom=True)
+    custom = choice == "5"
+    if custom:
+        print("\nWhat would you like to run?")
+        choice = choose_workflow(allow_custom=False)
+    arguments = list(GUIDE_CHOICES[choice][1])
+    wants_rotation = choice in ("1", "4")
+
+    if custom:
+        config = input(
+            "Enter a saved setup file, such as universe.json for your themes or universes/banks.json. "
+            "Press Enter for the default setup. "
+        ).strip()
+        if config:
+            arguments.extend(["--config", config])
+    if choice == "3" or (custom and choice in ("2", "4")):
+        default = "the saved watchlist" if custom else "NSE:INFY"
+        symbols = read_symbols(
+            "Enter stock or index symbols separated by commas, such as NSE:INFY, NSE:NIFTY 50. "
+            f"Press Enter to use {default}. "
+        )
+        if symbols or not custom:
+            arguments.extend(["--symbols", *(symbols or ["NSE:INFY"])])
+    if custom and wants_rotation:
+        comparisons = read_symbols(
+            "Enter stocks or indices to compare, separated by commas. "
+            "Press Enter to use the groups from your setup. "
+        )
+        if comparisons:
+            arguments.extend(["--compare", *comparisons])
+    if choice == "3" or custom:
+        benchmark = input(
+            "Enter a benchmark, such as NSE:NIFTY 50. "
+            "Press Enter to use the benchmark in your setup. "
+        ).strip().upper()
+        if benchmark:
+            arguments.extend(["--benchmark", benchmark])
+
+    print("\n  1. Demo with made-up prices (no Kite login needed)")
+    print("  2. Historical market data from Kite (requires an active session)")
+    source = input("Choose your data source (press Enter for 1). ").strip() or "1"
+    while source not in ("1", "2"):
+        source = input("Please enter 1 for demo or 2 for Kite. ").strip()
+    if source == "1":
+        arguments.append("--demo")
+    if wants_rotation:
+        arguments.append("--terminal-chart")
+    print("\nThe first line of the results shows where your report files are saved.\n")
+    return arguments
+
+
+
+def load_universe(path, parser):
+    path = path.expanduser()
     try:
-        p = subprocess.run(["kite", "--json", *args], capture_output=True, text=True, timeout=120)
-    except FileNotFoundError:
-        raise ValueError("Kite CLI not found; install it and check PATH.") from None
-    if p.returncode:
-        raise ValueError(f"Kite command failed ({p.returncode}): {' '.join(args[:2])}. Check kite doctor, session, symbol or rate limit.")
-    obj = json.loads(p.stdout)
-    if isinstance(obj, dict) and obj.get("status") == "error":
-        raise ValueError("Kite returned an error; check session and command.")
-    return obj.get("data", obj) if isinstance(obj, dict) else obj
-
-def parse_candles(raw):
-    if isinstance(raw, dict):
-        raw = raw.get("candles")
-    if not isinstance(raw, list) or not raw:
-        raise ValueError("No candle rows")
-    if isinstance(raw[0], dict):
-        df = pd.DataFrame(raw).rename(columns={"date":"time","timestamp":"time"})
-        df = df[["time","open","high","low","close","volume"]]
-    else:
-        df = pd.DataFrame([r[:6] for r in raw], columns=["time","open","high","low","close","volume"])
-    stamps = pd.to_datetime(df.pop("time"), utc=True, errors="raise", format="mixed").dt.tz_convert(IST)
-    df.index = pd.DatetimeIndex(stamps.dt.date, name="date")
-    df = df.astype(float).sort_index()
-    if df.index.has_duplicates or not np.isfinite(df.to_numpy()).all():
-        raise ValueError("Duplicate timestamps or nonfinite candles")
-    if (df[["open","high","low","close"]] <= 0).any().any() or (df.volume < 0).any():
-        raise ValueError("Invalid price or volume")
-    if (df.high < df[["open","close","low"]].max(axis=1)).any() or (df.low > df[["open","close","high"]].min(axis=1)).any():
-        raise ValueError("Inconsistent OHLC")
-    return df
-
-class Data:
-    def __init__(self, end, demo, cache, out):
-        self.end, self.demo, self.cache, self.out = end, demo, cache, out
-        self.memo = {}
-    def get(self, symbol):
-        if symbol in self.memo:
-            return self.memo[symbol]
-        if not re.fullmatch(r"[A-Z]+:[A-Za-z0-9 &._+\-]+", symbol):
-            raise ValueError("Use an exact exchange-qualified symbol, such as NSE:INFY")
-        if self.demo:
-            import hashlib
-            rng = np.random.default_rng(int.from_bytes(hashlib.sha256(symbol.encode()).digest()[:4],"little"))
-            idx = pd.bdate_range(end=self.end, periods=285, name="date")
-            r = rng.normal(.0005, .012, len(idx))
-            close = 100 * np.exp(np.cumsum(r))
-            op = close * rng.uniform(.99,1.01,len(idx))
-            df = pd.DataFrame({"open":op,"high":np.maximum(op,close)*1.01,"low":np.minimum(op,close)*.99,"close":close,"volume":rng.integers(100000,500000,len(idx))},index=idx)
-        else:
-            import hashlib
-            key = hashlib.sha256(symbol.encode()).hexdigest()[:16]
-            path = self.out / "cache" / f"{key}_{self.end}.json"
-            if self.cache and path.exists():
-                raw = json.loads(path.read_text())
-                df = parse_candles(raw)
-            else:
-                resolved = kite("market","resolve",symbol,"--limit","0")
-                if isinstance(resolved, dict):
-                    resolved = resolved.get("instruments", [resolved])
-                ex, sym = symbol.split(":",1)
-                matches = [r for r in resolved if r.get("exchange")==ex and r.get("tradingsymbol")==sym]
-                if len(matches) != 1:
-                    raise ValueError(f"Exact symbol resolution returned {len(matches)} matches")
-                token = str(matches[0]["instrument_token"])
-                time.sleep(.4)
-                start = self.end - timedelta(days=440)
-                raw = kite("historical","candles","--instrument-token",token,"--interval","day","--from",f"{start} 00:00:00","--to",f"{self.end} 23:59:59")
-                df = parse_candles(raw)
-                path.parent.mkdir(parents=True,exist_ok=True)
-                path.write_text(json.dumps(raw))
-        df = df.loc[:pd.Timestamp(self.end)]
-        if df.empty or (self.end-df.index[-1].date()).days > 7:
-            raise ValueError("Missing or stale data (>7 calendar days)")
-        self.memo[symbol] = df
-        return df
-
-def load_all(data, symbols):
-    frames, errors = {}, {}
-    for symbol in dict.fromkeys(symbols):
-        try:
-            frames[symbol] = data.get(symbol)
-        except (ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as e:
-            errors[symbol] = str(e)
-    return frames, errors
-
-def rotation(frames, benchmark, sectors, long=40, short=10):
-    b = frames[benchmark].close
-    histories, errors = {}, {}
-    for name, syms in sectors.items():
-        try:
-            if not syms or len(set(syms))!=len(syms):
-                raise ValueError("Empty group or duplicate constituent")
-            p = pd.concat([frames[s].close.rename(s) for s in syms],axis=1).reindex(b.index)
-            # Refuse gaps in the most recent window rather than forward-fill.
-            # Older gaps may be due to IPOs; use only the contiguous suffix.
-            bad = p.isna().any(axis=1)
-            if bad.any():
-                p = p.iloc[np.flatnonzero(bad.to_numpy())[-1]+1:]
-            if len(p)<long+21:
-                raise ValueError("Insufficient aligned candles (need long window + 21)")
-            basket = (1+p.pct_change(fill_method=None).mean(axis=1)).fillna(1).cumprod()
-            ratio = basket / b.reindex(basket.index)
-            h = pd.DataFrame({"rs":(ratio/ratio.shift(long)-1)*100,
-                              "mom":(ratio/ratio.shift(short)-1)*100}).dropna()
-            histories[name] = h
-        except (KeyError,ValueError) as e:
-            errors[name] = str(e)
-    return histories, errors
-
-def stage(x,y):
-    if x>=0: return "Leading" if y>=0 else "Weakening"
-    return "Improving" if y>=0 else "Lagging"
-
-def plot_rotation(histories, file, title, long, short):
-    fig,ax=plt.subplots(figsize=(12,8),layout="constrained")
-    ax.axhline(0,color="#64748b",lw=1); ax.axvline(0,color="#64748b",lw=1)
-    for i,(name,h) in enumerate(histories.items()):
-        tail=h.iloc[-21::5]
-        color=plt.get_cmap("tab20")(i%20)
-        ax.plot(tail.rs,tail.mom,"o-",color=color,alpha=.67,ms=4)
-        ax.scatter(tail.rs.iloc[-1],tail.mom.iloc[-1],s=75,color=color,label=name,zorder=5)
-        ax.annotate("",xy=(tail.rs.iloc[-1],tail.mom.iloc[-1]),xytext=(tail.rs.iloc[-2],tail.mom.iloc[-2]),arrowprops={"arrowstyle":"->","color":color})
-    for x,y,t in [(0.02,.97,"IMPROVING"),(.98,.97,"LEADING"),(.02,.03,"LAGGING"),(.98,.03,"WEAKENING")]:
-        ax.text(x,y,t,transform=ax.transAxes,ha="left" if x<.5 else "right",va="top" if y>.5 else "bottom",color="#64748b",fontweight="bold")
-    ax.set(xlabel=f"{long}-session relative performance (%)",ylabel=f"{short}-session relative performance (%)",title=title)
-    ax.legend(loc="upper left",bbox_to_anchor=(1,1),frameon=False)
-    ax.grid(alpha=.15); fig.savefig(file,dpi=160); plt.close(fig)
-
-def indicators(d):
-    c=d.close
-    g=c.diff().clip(lower=0).ewm(alpha=1/14,adjust=False,min_periods=14).mean()
-    l=(-c.diff().clip(upper=0)).ewm(alpha=1/14,adjust=False,min_periods=14).mean()
-    rsi=100-100/(1+g/l.replace(0,np.nan))
-    rsi=rsi.mask((l==0)&(g>0),100).mask((l==0)&(g==0),50)
-    return pd.DataFrame({"sma50":c.rolling(50).mean(),"sma200":c.rolling(200).mean(),"ema20":c.ewm(span=20,adjust=False).mean(),"rsi":rsi})
-
-def ma_regime(c, a):
-    z=a.iloc[-1]
-    above50=bool(c.iloc[-1]>z.sma50)
-    above200=bool(c.iloc[-1]>z.sma200)
-    rising50=bool(z.sma50>a.sma50.iloc[-21])
-    rising200=bool(z.sma200>a.sma200.iloc[-21])
-    spread=a.sma50-a.sma200
-    prev=spread.shift()
-    crosses=((spread>0)&(prev<=0)) | ((spread<0)&(prev>=0))
-    recent=spread.loc[crosses].tail(1)
-    event=None
-    if not recent.empty:
-        event={"type":"Golden cross" if recent.iloc[0]>0 else "Death cross",
-               "date":str(recent.index[-1].date()),
-               "sessions_ago":int(len(spread)-1-spread.index.get_loc(recent.index[-1]))}
-    if above50 and above200:
-        regime="Above both averages"
-    elif above200:
-        regime="Above 200 / below or at 50"
-    elif above50:
-        regime="Above 50 / below or at 200"
-    else:
-        regime="At or below both averages"
-    return {"ma_regime":regime,"above_50":above50,"above_200":above200,"sma50_rising":rising50,
-            "sma200_rising":rising200,"ma_alignment":"Bullish (50 > 200)" if spread.iloc[-1]>0 else "Bearish (50 < 200)" if spread.iloc[-1]<0 else "Equal",
-            "ma_spread_pct":float(spread.iloc[-1]/z.sma200*100),"latest_observed_cross":event,
-            "reclaimed_50_today":bool(above50 and c.iloc[-2]<=a.sma50.iloc[-2]),
-            "reclaimed_200_today":bool(above200 and c.iloc[-2]<=a.sma200.iloc[-2])}
-
-def assess(d, benchmark=None, min_dip=5, max_dip=20):
-    if len(d)<220: raise ValueError("Need at least 220 complete daily candles for long-term assessment")
-    c=d.close; a=indicators(d); z=a.iloc[-1]
-    prior_peak=d.high.iloc[-21:-1].max()
-    dip=(1-d.low.iloc[-11:-1].min()/prior_peak)*100
-    # Ensure peak occurred before the trough, using high/low dates.
-    peak_time=d.high.iloc[-21:-1].idxmax()
-    trough_time=d.low.iloc[-11:-1].idxmin()
-    pullback=min_dip<=dip<=max_dip and peak_time<trough_time
-    breakout_level=d.high.iloc[-6:-1].max()
-    breakout=bool(c.iloc[-1]>breakout_level)
-    rsi_ok=bool(z.rsi>50 and z.rsi>a.rsi.iloc[-4])
-    avg_volume=d.volume.iloc[-21:-1].mean()
-    vol_ratio=float(d.volume.iloc[-1]/avg_volume) if avg_volume>0 else None
-    volume_ok=None if vol_ratio is None else vol_ratio>=1.2
-    regime=ma_regime(c,a)
-    trend=regime["above_200"] and regime["sma200_rising"]
-    extension=float((c.iloc[-1]/z.ema20-1)*100)
-    stretched=bool(extension>8 or z.rsi>75)
-    rs=None
-    if benchmark is not None:
-        p=pd.concat([c.rename("c"),benchmark.close.rename("b")],axis=1).dropna()
-        if len(p)>=41 and p.index[-1]==d.index[-1]==benchmark.index[-1]:
-            rel=p.c/p.b
-            rs=float((rel.iloc[-1]/rel.iloc[-41]-1)*100)
-    today, prev = d.iloc[-1], d.iloc[-2]
-    body=abs(today.close-today.open)
-    span=today.high-today.low
-    lower=min(today.open,today.close)-today.low
-    upper=today.high-max(today.open,today.close)
-    hammer=bool(span>0 and body>0 and lower>=2*body and upper<=body and body/span<=.35)
-    engulfing=bool(prev.close<prev.open and today.close>today.open and today.open<=prev.close and today.close>=prev.open)
-    # Detect recovery independently of primary trend and distinguish quality of evidence.
-    price_momentum=bool(breakout and rsi_ok)
-    qualifying=bool(pullback and price_momentum)
-    if qualifying and volume_ok is True: reversal="Volume-confirmed dip reversal"
-    elif qualifying and volume_ok is None: reversal="Dip reversal; volume unavailable"
-    elif qualifying: reversal="Dip reversal; volume confirmation incomplete"
-    elif price_momentum: reversal="Momentum breakout; no qualifying dip"
-    elif pullback: reversal="Pullback; confirmation incomplete"
-    else: reversal="No qualifying reversal"
-    if stretched: status="Extended; review chase risk"
-    elif not trend and qualifying:
-        status="Early recovery candidate; primary trend unconfirmed"
-    elif not trend and (regime["above_50"] or regime["above_200"]):
-        status="Recovery watch; primary trend unconfirmed"
-    elif not trend: status="Long-term trend not intact"
-    elif qualifying and volume_ok is True: status="Pullback reversal candidate"
-    elif qualifying and volume_ok is None: status="Reversal candidate; volume unavailable"
-    elif pullback: status="Pullback; confirmation incomplete"
-    else: status="Trend intact; no qualifying dip setup"
-    return {"date":str(d.index[-1].date()),"close":float(c.iloc[-1]),"sma50":float(z.sma50),
-            "sma200":float(z.sma200),"ema20":float(z.ema20),"rsi14":float(z.rsi),
-            "trend_intact":trend,**regime,"reversal_signal":reversal,"technical_reversal_candidate":qualifying,"pullback_pct":float(dip),"qualifying_pullback":bool(pullback),
-            "prior_5day_high":float(breakout_level),"breakout":breakout,"rsi_confirmation":rsi_ok,
-            "volume_ratio":vol_ratio,"volume_confirmation":volume_ok,"ema20_extension_pct":extension,
-            "extended":stretched,"relative_strength_40d_pct":rs,"hammer":hammer,"bullish_engulfing":engulfing,"status":status,
-            "recent_swing_low":float(d.low.iloc[-11:].min())}
-
-def plot_entry(d, result, file, title):
-    a=indicators(d); p=d.tail(120); a=a.reindex(p.index)
-    fig,axes=plt.subplots(3,1,figsize=(11,8),sharex=True,gridspec_kw={"height_ratios":[3,1,1]},layout="constrained")
-    ax=axes[0]; ax.plot(p.index,p.close,label="Close",color="#0f766e",lw=2)
-    for k,color in [("ema20","#7c3aed"),("sma50","#ea580c"),("sma200","#475569")]:
-        ax.plot(a.index,a[k],label=k,color=color,lw=1.2)
-    ax.axhline(result["prior_5day_high"],ls="--",color="#2563eb",label="Prior 5-day high")
-    ax.set_title(title+" | "+result["status"]); ax.legend(ncol=3,fontsize=9)
-    axes[1].bar(p.index,p.volume,color="#94a3b8"); axes[1].set_ylabel("Volume")
-    axes[2].plot(a.index,a.rsi,color="#7c3aed"); axes[2].axhline(50,ls="--",color="#64748b"); axes[2].set(ylabel="RSI 14",ylim=(0,100))
-    fig.savefig(file,dpi=150); plt.close(fig)
+        config = json.loads(path.read_text())
+    except (OSError, ValueError) as error:
+        parser.error(f"Could not read setup file {path} ({error})")
+    if not isinstance(config, dict) or not isinstance(config.get("sectors"), dict):
+        parser.error(f"Setup file {path} needs a sectors object")
+    if any(not isinstance(members, list) or not all(isinstance(s, str) for s in members)
+           for members in config["sectors"].values()):
+        parser.error(f"Each sector in {path} needs a list of symbol strings")
+    return config
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("strategy",choices=["rotation","reversal","entry","all"])
-    parser.add_argument("--config",type=Path,default=ROOT/"universe.json")
+    parser.add_argument(
+        "strategies", metavar="STRATEGY", nargs="+", choices=[*STRATEGIES, "all"],
+        help="One or more of rotation, reversal, entry, or all on its own",
+    )
+    parser.add_argument("--config", type=Path, help="Use a saved universe for the whole run")
     parser.add_argument("--symbols",nargs="+",help="Exact symbols for reversal/entry; default: configured universe")
+    parser.add_argument("--compare", nargs="+",
+                        help="Compare these stocks or indices individually in rotation")
     parser.add_argument("--benchmark",help="Benchmark symbol override")
+    parser.add_argument("--terminal-chart", action="store_true",
+                        help="Draw the rotation chart in the terminal as well as saving the PNG")
+    parser.add_argument("--trail", action="store_true",
+                        help="Show 20-session terminal trails for every rotation series")
+    parser.add_argument("--focus", nargs="+", metavar="GROUP",
+                        help="Show individual instrument trails for the selected rotation groups")
+    focus_mode = parser.add_mutually_exclusive_group()
+    focus_mode.add_argument("--basket", action="store_true",
+                            help="Use each selected group’s combined trail with --focus")
+    focus_mode.add_argument("--members", action="store_true",
+                            help="Use individual instrument trails with --focus (the default)")
+    parser.add_argument("--color", choices=("auto", "always", "never"), default="auto",
+                        help="Control color in the terminal chart")
     parser.add_argument("--as-of",type=date.fromisoformat,default=datetime.now(IST).date()-timedelta(days=1),help="Last fully completed IST calendar date")
     parser.add_argument("--csv",type=Path,help="Analyze supplied daily OHLCV CSV (entry/reversal only, no Kite)")
     parser.add_argument("--label",default="EXTERNAL",help="Label for external CSV instrument")
@@ -270,11 +158,34 @@ def main():
     parser.add_argument("--short",type=int,default=10)
     parser.add_argument("--min-dip",type=float,default=5)
     parser.add_argument("--max-dip",type=float,default=20)
-    args=parser.parse_args()
+    parser.add_argument("--interactive", action="store_true", help="Browse report results after the scan")
+    parser.add_argument("--guide", action="store_true", help="Open the step-by-step menu")
+    if sys.argv[1:] == ["--guide"] or (len(sys.argv) == 1 and sys.stdin.isatty()):
+        try:
+            args = parser.parse_args(guided_arguments())
+            args.interactive = sys.stdin.isatty() and sys.stdout.isatty()
+        except (EOFError, KeyboardInterrupt):
+            print("\nExited the guide.")
+            return
+    else:
+        args = parser.parse_args()
+        if args.guide:
+            parser.error("Use --guide on its own")
+    if "all" in args.strategies:
+        if len(args.strategies) != 1:
+            parser.error("Use all on its own")
+        args.strategies = ALL_STRATEGIES
+    scans = dict.fromkeys(STRATEGIES[name] for name in args.strategies)
+    if args.compare and "rotation" not in args.strategies:
+        parser.error("--compare requires the rotation strategy")
+    if (args.terminal_chart or args.trail or args.focus) and "rotation" not in args.strategies:
+        parser.error("--terminal-chart, --trail, and --focus require the rotation strategy")
+    if (args.members or args.basket) and not args.focus:
+        parser.error("--members and --basket require --focus with at least one group name")
     if args.as_of>=datetime.now(IST).date(): parser.error("Use a past IST date; partial daily candles are excluded")
     if not 0<args.short<args.long or not 0<args.min_dip<args.max_dip: parser.error("Invalid lookbacks or dip bounds")
     if args.csv:
-        if args.strategy not in ("entry","reversal") or args.demo: parser.error("--csv works only with entry/reversal and without --demo")
+        if any(scan != run_entry for scan, _, _ in scans) or args.demo: parser.error("--csv works only with entry/reversal and without --demo")
         d=pd.read_csv(args.csv)
         d.columns=[str(x).strip().lower() for x in d.columns]
         if "date" not in d or not set(["open","high","low","close"]).issubset(d.columns): parser.error("CSV requires date, open, high, low, close; volume optional")
@@ -292,13 +203,46 @@ def main():
         (run/"report.json").write_text(json.dumps(report,indent=2,allow_nan=False))
         pd.DataFrame(report["entry"]).T.to_csv(run/"entry.csv")
         plot_entry(df,result,run/"entry.png",f"{args.label} • external CSV • {result['date']}")
-        print(run); print(result["status"],"|",result["ma_regime"],"|",result["reversal_signal"])
+        print(run)
+        print(f"{report['source']} | Requested cutoff {args.as_of} | Candle {result['date']}")
+        if report["latest_data_stale"]:
+            print("Latest candle is more than seven days before the requested cutoff.")
+        if args.interactive:
+            browse_report(report, run, color=args.color)
+        else:
+            print_entry_summary(report["entry"])
         return
-    config=json.loads(args.config.read_text()); sectors=config["sectors"]
-    bench=args.benchmark or config["benchmark"]
-    universe=list(dict.fromkeys(s for ss in sectors.values() for s in ss))
-    symbols=args.symbols or universe
-    needed=[bench]+(universe if args.strategy in ["rotation","all"] else [])+(symbols if args.strategy!="rotation" else [])
+    uses_rotation = "rotation" in args.strategies
+    uses_watchlist = any(not uses_rotation_members for _, uses_rotation_members, _ in scans)
+    config_path = args.config or (WATCHLIST if uses_watchlist else MARKET_OVERVIEW)
+    config = load_universe(config_path, parser)
+    rotation_config = config
+    if uses_rotation and uses_watchlist and not args.config:
+        rotation_config = load_universe(MARKET_OVERVIEW, parser)
+    bench = args.benchmark or rotation_config.get("benchmark")
+    if not isinstance(bench, str) or not bench:
+        parser.error("Choose a benchmark with --benchmark or set one in your setup file")
+    symbols = args.symbols or list(dict.fromkeys(
+        symbol for members in config["sectors"].values() for symbol in members
+    ))
+    if args.compare:
+        sectors = {symbol: [symbol] for symbol in args.compare}
+    else:
+        sectors = rotation_config["sectors"]
+    focus = {name.casefold() for name in (args.focus or [])}
+    unknown = focus.difference(name.casefold() for name in sectors)
+    if unknown:
+        parser.error("Unknown rotation group " + ", ".join(sorted(unknown))
+                     + ". Use a name from your setup or --compare.")
+    focused_groups = {name: members for name, members in sectors.items() if name.casefold() in focus}
+    if focus:
+        sectors = focused_groups if args.basket else {
+            symbol: [symbol] for members in focused_groups.values() for symbol in members
+        }
+    rotation_members = [symbol for members in sectors.values() for symbol in members]
+    needed = [bench]
+    for _, uses_rotation_members, _ in scans:
+        needed.extend(rotation_members if uses_rotation_members else symbols)
     args.output.mkdir(parents=True,exist_ok=True)
     data=Data(args.as_of,args.demo,args.cache,args.output)
     frames, errors=load_all(data,needed)
@@ -306,35 +250,53 @@ def main():
     run=args.output/f"{'demo' if args.demo else 'kite'}_{args.as_of}_{datetime.now(IST).strftime('%H%M%S_%f')}"
     run.mkdir()
     report={"source":mode,"requested_as_of":str(args.as_of),"benchmark":bench,"data_errors":errors,"rotation":{},"entry":{}}
-    if args.strategy in ["rotation","all"]:
-        if bench not in frames:
-            report["rotation_errors"]={"benchmark":"Unavailable"}
-        else:
-            h,errs=rotation(frames,bench,sectors,args.long,args.short)
-            report["rotation_errors"]=errs
-            for name,series in h.items():
-                x,y=series.iloc[-1]
-                px,py=series.iloc[-6]
-                report["rotation"][name]={"date":str(series.index[-1].date()),"rs_pct":float(x),"momentum_pct":float(y),"stage":stage(x,y),"previous_week_stage":stage(px,py),"members":sectors[name]}
-            if h:
-                plot_rotation(h,run/"rotation.png",f"Sector rotation • {mode} • {frames[bench].index[-1].date()}",args.long,args.short)
-                pd.DataFrame(report["rotation"]).T.to_csv(run/"rotation.csv")
-    if args.strategy!="rotation":
-        for sym in symbols:
-            if sym not in frames: continue
-            try:
-                result=assess(frames[sym],frames.get(bench),args.min_dip,args.max_dip)
-                report["entry"][sym]=result
-                if args.symbols or args.strategy=="entry" or result["technical_reversal_candidate"]:
-                    safe=re.sub(r"[^A-Za-z0-9_-]","_",sym)
-                    plot_entry(frames[sym],result,run/f"{safe}.png",f"{sym} • {mode} • {result['date']}")
-            except ValueError as e: errors[sym]=str(e)
-        if report["entry"]: pd.DataFrame(report["entry"]).T.to_csv(run/"entry.csv")
+    rotation_history = {}
+    for scan, _, report_key in scans:
+        report.setdefault(report_key, {})
+        result = scan(frames, bench, sectors, symbols, args, run, mode, report)
+        if report_key == "rotation":
+            rotation_history = result
     (run/"report.json").write_text(json.dumps(report,indent=2,allow_nan=False))
     print(run)
-    for name,r in report["rotation"].items(): print(f"{name:22} {r['stage']:12} RS {r['rs_pct']:+6.2f}%  MOM {r['momentum_pct']:+6.2f}%")
-    for sym,r in report["entry"].items(): print(f"{sym:22} {r['status']}")
-    if errors or report.get("rotation_errors"): print("Warnings: inspect report.json for missing or invalid data.")
-    if not (report["rotation"] or report["entry"]): raise SystemExit(1)
+    print(f"{mode} | Requested cutoff {args.as_of} | Benchmark {bench}")
+    has_results = any(report[report_key] for _, _, report_key in scans)
+    if args.interactive:
+        browse_report(report, run, histories=rotation_history, long=args.long, short=args.short,
+                      color=args.color, trails=args.trail or bool(focus))
+        if not has_results:
+            raise SystemExit(1)
+        return
+    if errors or report.get("rotation_errors"):
+        print("\nIssues to check")
+        for symbol, reason in errors.items():
+            print(f"  {symbol}  |  {reason}")
+        for group, reason in report.get("rotation_errors", {}).items():
+            print(f"  Rotation group {group}  |  {reason}")
+    if report["entry"]:
+        latest_dates = sorted({result["date"] for result in report["entry"].values()})
+        print(f"Instruments assessed {len(report['entry'])}")
+        print("Entry candle dates " + (latest_dates[0] if len(latest_dates) == 1
+                                       else f"{latest_dates[0]} to {latest_dates[-1]}"))
+        print_entry_summary(report["entry"])
+    if report["rotation"]:
+        candle_date = next(iter(report["rotation"].values()))["date"]
+        print(f"\nRotation relative to {bench} | Candle {candle_date}")
+        if args.terminal_chart or args.trail or focus:
+            print(terminal_rotation(
+                rotation_history, args.long, args.short, columns=get_terminal_size().columns,
+                color=terminal_color(args.color), trails=args.trail or bool(focus),
+            ))
+            if focused_groups:
+                print("\nInstruments in the selected groups")
+                for name, members in focused_groups.items():
+                    print(f"  {name}  |  {', '.join(members)}")
+        else:
+            for name, result in report["rotation"].items():
+                prior = result["previous_session_stage"]
+                change = f" (was {prior})" if prior != result["stage"] else ""
+                print(f"{name:22} {result['stage']:12} RS {result['rs_pct']:+6.2f}%  "
+                      f"MOM {result['momentum_pct']:+6.2f}%{change}")
+    if not has_results:
+        raise SystemExit(1)
 
 if __name__=="__main__": main()

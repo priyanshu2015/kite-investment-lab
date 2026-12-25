@@ -1,0 +1,24 @@
+{
+  "benchmark": "NSE:NIFTY 500",
+  "sectors": {
+    "Nifty 50": ["NSE:NIFTY 50"],
+    "Nifty Next 50": ["NSE:NIFTY NEXT 50"],
+    "Nifty Midcap 150": ["NSE:NIFTY MIDCAP 150"],
+    "Nifty Smallcap 250": ["NSE:NIFTY SMLCAP 250"],
+    "Nifty Bank": ["NSE:NIFTY BANK"],
+    "Nifty IT": ["NSE:NIFTY IT"],
+    "Nifty Pharma": ["NSE:NIFTY PHARMA"],
+    "Nifty PSU Bank": ["NSE:NIFTY PSU BANK"],
+    "Nifty Auto": ["NSE:NIFTY AUTO"],
+    "Nifty FMCG": ["NSE:NIFTY FMCG"],
+    "Nifty Metal": ["NSE:NIFTY METAL"],
+    "Nifty India Defence": ["NSE:NIFTY IND DEFENCE"],
+    "Nifty Capital Markets": ["NSE:NIFTY CAPITAL MKT"],
+    "Nifty200 Momentum 30": ["NSE:NIFTY200MOMENTM30"],
+    "Nifty100 Quality 30": ["NSE:NIFTY100 QUALTY30"],
+    "Nifty200 Value 30": ["NSE:NIFTY200 VALUE 30"],
+    "Nifty100 Low Volatility 30": ["NSE:NIFTY100 LOWVOL30"],
+    "Nifty Alpha 50": ["NSE:NIFTY ALPHA 50"],
+    "Nifty50 Equal Weight": ["NSE:NIFTY50 EQL WGT"]
+  }
+}

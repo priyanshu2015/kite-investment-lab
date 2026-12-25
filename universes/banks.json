@@ -1,0 +1,7 @@
+{
+  "benchmark": "NSE:NIFTY BANK",
+  "sectors": {
+    "Private banks": ["NSE:HDFCBANK", "NSE:ICICIBANK"],
+    "Public sector banks": ["NSE:SBIN", "NSE:UNIONBANK"]
+  }
+}
