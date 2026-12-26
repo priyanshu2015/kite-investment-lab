@@ -1,5 +1,7 @@
 # Kite Investment Lab
 
+Kite Investment Lab is a reusable repository for running investment research strategies with Kite CLI. Ask Codex or Claude Code to write and test a custom strategy in the [strategies folder](strategies/) when you need a new check. Run the same script whenever the task comes up so repeated scans apply the same rules.
+
 ## Who this is for
 
 This is for long-term investors who already have a list of stocks or themes they follow. It helps you see where strength is changing, whether a stock is starting to recover after a drop, and how that recovery fits into its longer-term trend.
